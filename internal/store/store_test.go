@@ -223,3 +223,17 @@ func TestMalformedSQLiteIsAnErrorNotAPanic(t *testing.T) {
 		}
 	}
 }
+
+func TestUnreadableBookmarksAreNotOverwritten(t *testing.T) {
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "config")
+	os.MkdirAll(cfg, 0o755)
+	os.WriteFile(filepath.Join(cfg, "bookmarks.json"), []byte("[{"), 0o644)
+	if s, err := Open(filepath.Join(dir, "cache"), cfg); err == nil {
+		s.Close()
+		t.Fatal("opened a store with an unreadable bookmarks.json")
+	}
+	if raw, _ := os.ReadFile(filepath.Join(cfg, "bookmarks.json")); string(raw) != "[{" {
+		t.Errorf("bookmarks.json was changed: %q", raw)
+	}
+}

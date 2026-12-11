@@ -37,6 +37,9 @@ AniList.
   episode, mark watched/unwatched per episode or season. Library pages can
   hide watched titles or show only those in progress, and long A–Z grids
   get a letter bar.
+- **Bookmarks.** Press 🔖 (or B) in the player to save the current moment
+  with a title. The 🔖 page in the header lists every bookmark; click one
+  to play the file from that moment.
 - **Skip intro / credits** from the file's own chapters: MKVs whose
   chapters are named `Opening`/`OP`/`Intro` or `Ending`/`ED`/`Credits` get
   a skip button while that chapter plays. When the credits run to the end
@@ -73,7 +76,7 @@ no checkout to build from and no `.env`. The Gitea workflow in
 |-----------|---------------------------------------------------|-----------------------------------------------|
 | `/media`  | your library, mount **read-only**                 | –                                             |
 | `/cache`  | library index (`library.json`) + thumbnails. Put it on SSD. | fine, rebuilt by the next scan      |
-| `/config` | `progress.jsonl` with watch progress (tiny)       | you lose watched/resume state                 |
+| `/config` | `progress.jsonl` with watch progress, `bookmarks.json` (tiny) | you lose watched/resume state and bookmarks |
 
 Item ids are derived from the path inside the library, so wiping `/cache`
 or changing the host mount path keeps your watch progress.
