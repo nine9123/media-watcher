@@ -371,7 +371,7 @@ view.addEventListener("click", async (e) => {
 });
 
 // Every bookmark, newest first. A row plays its item from the bookmarked moment.
-const bmHref = (b) => `#/play/${b.item_id}?t=${Math.floor(b.position)}`;
+const bmHref = (b) => `#/play/${esc(b.item_id)}?t=${Math.floor(b.position)}`;
 const bmTitle = (b) => b.title || `Bookmark at ${fmtTime(b.position)}`;
 function viewBookmarks() {
   cached("/bookmarks", "/api/bookmarks", (d, restore) => {
@@ -381,7 +381,7 @@ function viewBookmarks() {
         : it.series_title ? [it.series_title, epLabel(it), it.title].filter(Boolean).join(" · ") : it.title;
       const inner = `<div class="img">${it ? img(art("item", it)) : ""}<span class="at">${fmtTime(b.position)}</span></div>
         <div><div class="name">${esc(bmTitle(b))}</div><div class="s">${esc(what)}</div></div>
-        <button class="ghost check" data-bm-delete="${b.id}" title="Delete bookmark">×</button>`;
+        <button class="ghost check" data-bm-delete="${esc(b.id)}" title="Delete bookmark">×</button>`;
       return it ? `<a class="bm" href="${bmHref(b)}">${inner}</a>` : `<div class="bm gone">${inner}</div>`;
     };
     view.innerHTML = `<div class="toolbar"><h1>Bookmarks</h1></div>` + (d.bookmarks.length
@@ -1250,16 +1250,18 @@ Player.renderRate();
 // bookmarks to jump to.
 const Bookmark = {
   at: 0,
+  id: null, // the item the menu was opened for: the player may have moved on since
   async open() {
     if (!Player.info) return;
     $("#p-audio-menu").hidden = $("#p-speed-menu").hidden = true;
     this.at = Player.time();
+    this.id = Player.info.item.id;
     $("#p-bm-at").textContent = fmtTime(this.at);
     $("#p-bm-title").value = "";
     $("#p-bm-list").innerHTML = "";
     $("#p-bm-menu").hidden = false;
     $("#p-bm-title").focus();
-    const id = Player.info.item.id;
+    const id = this.id;
     let d;
     try { d = await api(`/api/bookmarks?item=${id}`); } catch (e) { return; }
     if (Player.info && Player.info.item.id === id) {
@@ -1269,12 +1271,12 @@ const Bookmark = {
   },
   close() { $("#p-bm-menu").hidden = true; $("#p-bm-title").blur(); Player.poke(); },
   async save() {
-    const info = Player.info;
-    if (!info) return;
+    const id = this.id;
+    if (!id || $("#p-bm-menu").hidden) return;
     const btn = $("#p-bm-save");
     btn.disabled = true;
     try {
-      await api(`/api/items/${info.item.id}/bookmarks`, { body: { position: this.at, title: $("#p-bm-title").value } });
+      await api(`/api/items/${id}/bookmarks`, { body: { position: this.at, title: $("#p-bm-title").value } });
       cache.delete("/bookmarks");
       this.close();
       $("#p-bm-btn").textContent = "✓";
