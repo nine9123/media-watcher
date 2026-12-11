@@ -370,6 +370,39 @@ view.addEventListener("click", async (e) => {
   pollStatus();
 });
 
+// Every bookmark, newest first. A row plays its item from the bookmarked moment.
+const bmHref = (b) => `#/play/${esc(b.item_id)}?t=${Math.floor(b.position)}`;
+const bmTitle = (b) => b.title || `Bookmark at ${fmtTime(b.position)}`;
+function viewBookmarks() {
+  cached("/bookmarks", "/api/bookmarks", (d, restore) => {
+    const row = (b) => {
+      const it = b.item;
+      const what = !it ? "File not found – it may be on a library that is not mounted"
+        : it.series_title ? [it.series_title, epLabel(it), it.title].filter(Boolean).join(" · ") : it.title;
+      const inner = `<div class="img">${it ? img(art("item", it)) : ""}<span class="at">${fmtTime(b.position)}</span></div>
+        <div><div class="name">${esc(bmTitle(b))}</div><div class="s">${esc(what)}</div></div>
+        <button class="ghost check" data-bm-delete="${esc(b.id)}" title="Delete bookmark">×</button>`;
+      return it ? `<a class="bm" href="${bmHref(b)}">${inner}</a>` : `<div class="bm gone">${inner}</div>`;
+    };
+    view.innerHTML = `<div class="toolbar"><h1>Bookmarks</h1></div>` + (d.bookmarks.length
+      ? `<div class="bookmarks">${d.bookmarks.map(row).join("")}</div>`
+      : `<p class="empty">No bookmarks yet. Press 🔖 (or B) in the player to bookmark the current moment.</p>`);
+    if (restore) restoreScroll();
+  });
+}
+view.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-bm-delete]");
+  if (!b) return;
+  e.preventDefault();
+  if (!confirm("Delete this bookmark?")) return;
+  b.disabled = true;
+  try { await api(`/api/bookmarks/${b.dataset.bmDelete}/delete`, { body: {} }); } catch (err) {
+    if (!(err instanceof Unauthorized)) alert(err.message);
+  }
+  cache.delete("/bookmarks");
+  if (currentRoute === "/bookmarks") viewBookmarks();
+});
+
 function restoreScroll() {
   const y = scrolls.get(currentRoute);
   if (y) requestAnimationFrame(() => window.scrollTo(0, y));
@@ -424,7 +457,12 @@ function route() {
   currentRoute = decodeURIComponent(path);
   const m = (re) => currentRoute.match(re);
   let r;
-  if ((r = m(/^\/play\/([0-9a-f]+)$/))) { Player.open(r[1]); return; }
+  if ((r = m(/^\/play\/([0-9a-f]+)$/))) {
+    // ?t=<seconds>: start there (a bookmark) instead of at the resume point.
+    const t = Number(new URLSearchParams(qs).get("t"));
+    Player.open(r[1], qs && new URLSearchParams(qs).has("t") && Number.isFinite(t) && t >= 0 ? t : null);
+    return;
+  }
   Player.close();
   if (prev && prev.startsWith("/play/") && view.childElementCount) {
     // Coming back from the player: the page underneath is still there,
@@ -437,6 +475,7 @@ function route() {
   else if ((r = m(/^\/series\/([0-9a-f]+)$/))) viewSeries(r[1]);
   else if (m(/^\/problems$/)) viewProblems();
   else if (m(/^\/conversions$/)) viewConversions();
+  else if (m(/^\/bookmarks$/)) viewBookmarks();
   else if (m(/^\/search$/)) viewSearch(new URLSearchParams(qs).get("q") || "");
   else viewHome();
 }
@@ -693,8 +732,8 @@ const Player = {
     return (this.info && this.info.duration) || (this.info && this.info.mode === "direct" ? video.duration : 0) || 0;
   },
 
-  open(id) {
-    if (this.active && this.id === id) return;
+  open(id, t = null) {
+    if (this.active && this.id === id) { if (t != null) this.seek(t); return; }
     if (this.active) this.report();
     const prev = this.info;
     this.seriesHint = (prev && prev.next && prev.next.id === id ? prev.next.series_id : null) || seriesOf(id);
@@ -712,9 +751,10 @@ const Player = {
     $("#p-skip").hidden = true;
     $("#p-convert").hidden = true;
     $("#p-convert-btn").hidden = true;
+    $("#p-bm-menu").hidden = true;
     $("#p-title").textContent = "";
     $("#p-sub").textContent = "";
-    this.load(null);
+    this.load(t);
     this.poke();
   },
 
@@ -1084,7 +1124,8 @@ const Player = {
     p.classList.remove("idle");
     clearTimeout(this.timers.idle);
     this.timers.idle = setTimeout(() => {
-      if (!video.paused && $("#p-audio-menu").hidden && $("#p-speed-menu").hidden && $("#p-convert").hidden) p.classList.add("idle");
+      if (!video.paused && $("#p-audio-menu").hidden && $("#p-speed-menu").hidden && $("#p-bm-menu").hidden
+        && $("#p-convert").hidden) p.classList.add("idle");
     }, 3000);
   },
 
@@ -1177,7 +1218,7 @@ $("#p-convert").addEventListener("click", async (e) => {
 });
 $("#p-audio-btn").onclick = (e) => {
   e.stopPropagation();
-  $("#p-speed-menu").hidden = true;
+  $("#p-speed-menu").hidden = $("#p-bm-menu").hidden = true;
   $("#p-audio-menu").hidden = !$("#p-audio-menu").hidden;
 };
 $("#p-audio-menu").onclick = (e) => {
@@ -1194,7 +1235,7 @@ $("#p-audio-menu").onclick = (e) => {
 };
 $("#p-speed-btn").onclick = (e) => {
   e.stopPropagation();
-  $("#p-audio-menu").hidden = true;
+  $("#p-audio-menu").hidden = $("#p-bm-menu").hidden = true;
   $("#p-speed-menu").hidden = !$("#p-speed-menu").hidden;
 };
 $("#p-speed-menu").onclick = (e) => {
@@ -1205,9 +1246,65 @@ $("#p-speed-menu").onclick = (e) => {
 };
 Player.renderRate();
 
-video.addEventListener("click", () => {
-  if (!$("#p-audio-menu").hidden || !$("#p-speed-menu").hidden) {
+// Bookmark menu: a title for the moment it was opened at, and this item's
+// bookmarks to jump to.
+const Bookmark = {
+  at: 0,
+  id: null, // the item the menu was opened for: the player may have moved on since
+  async open() {
+    if (!Player.info) return;
     $("#p-audio-menu").hidden = $("#p-speed-menu").hidden = true;
+    this.at = Player.time();
+    this.id = Player.info.item.id;
+    $("#p-bm-at").textContent = fmtTime(this.at);
+    $("#p-bm-title").value = "";
+    $("#p-bm-list").innerHTML = "";
+    $("#p-bm-menu").hidden = false;
+    $("#p-bm-title").focus();
+    const id = this.id;
+    let d;
+    try { d = await api(`/api/bookmarks?item=${id}`); } catch (e) { return; }
+    if (Player.info && Player.info.item.id === id) {
+      $("#p-bm-list").innerHTML = d.bookmarks.map((b) =>
+        `<button type="button" data-seek="${b.position}"><span class="at">${fmtTime(b.position)}</span> ${esc(bmTitle(b))}</button>`).join("");
+    }
+  },
+  close() { $("#p-bm-menu").hidden = true; $("#p-bm-title").blur(); Player.poke(); },
+  async save() {
+    const id = this.id;
+    if (!id || $("#p-bm-menu").hidden) return;
+    const btn = $("#p-bm-save");
+    btn.disabled = true;
+    try {
+      await api(`/api/items/${id}/bookmarks`, { body: { position: this.at, title: $("#p-bm-title").value } });
+      cache.delete("/bookmarks");
+      this.close();
+      $("#p-bm-btn").textContent = "✓";
+      setTimeout(() => { $("#p-bm-btn").textContent = "🔖"; }, 1500);
+    } catch (e) {
+      if (!(e instanceof Unauthorized)) alert(e.message);
+    }
+    btn.disabled = false;
+  },
+};
+$("#p-bm-btn").onclick = (e) => {
+  e.stopPropagation();
+  if ($("#p-bm-menu").hidden) Bookmark.open(); else Bookmark.close();
+};
+$("#p-bm-form").onsubmit = (e) => { e.preventDefault(); Bookmark.save(); };
+$("#p-bm-title").addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); Bookmark.close(); }
+});
+$("#p-bm-list").onclick = (e) => {
+  const b = e.target.closest("[data-seek]");
+  if (!b) return;
+  Bookmark.close();
+  Player.seek(Number(b.dataset.seek));
+};
+
+video.addEventListener("click", () => {
+  if (!$("#p-audio-menu").hidden || !$("#p-speed-menu").hidden || !$("#p-bm-menu").hidden) {
+    $("#p-audio-menu").hidden = $("#p-speed-menu").hidden = $("#p-bm-menu").hidden = true;
     return;
   }
   Player.togglePlay();
@@ -1249,6 +1346,7 @@ document.addEventListener("keydown", (e) => {
   else if (k === "m") video.muted = !video.muted;
   else if (k === "s" && !$("#p-skip").hidden) Player.skip();
   else if (k === "<" || k === ">") Player.stepRate(k === ">" ? 1 : -1);
+  else if (k === "b") Bookmark.open();
   else if (k === "n" && Player.info && Player.info.next_id) { Player.report(); Player.go(Player.info.next_id); }
   else if (k === "Escape" && !document.fullscreenElement) $("#p-back").click();
   else return;

@@ -62,6 +62,7 @@ h2 { font-size: 1.15rem; margin: 1.4rem 0 .6rem; }
 .jump button:hover { background: var(--bg3); color: var(--fg); }
 .grid > .card { scroll-margin-top: 5rem; }
 a#scan-status[href] { color: #ff8b8b; }
+#bm-link { font-size: 1.1rem; line-height: 1; padding: .3em .45em; }
 #conv-status { color: #ffb35c; font-size: .85em; white-space: nowrap; }
 #conv-status:hover { text-decoration: underline; }
 .notice.dim { color: var(--dim); margin-left: 1rem; }
@@ -185,12 +186,33 @@ a#scan-status[href]:hover { text-decoration: underline; }
 .card:hover .unresume, .card .unresume:focus { opacity: 1; }
 @media (hover: none) { .card .unresume { opacity: 1; } }
 
+.bookmarks { display: flex; flex-direction: column; gap: .5rem; }
+.bm { display: grid; grid-template-columns: 12rem 1fr auto; gap: 1rem; align-items: center; padding: .45rem;
+  border-radius: var(--radius); }
+a.bm:hover { background: var(--bg2); }
+.bm .img { position: relative; aspect-ratio: 16/9; background: var(--bg2); border-radius: 6px; overflow: hidden; }
+.bm .img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bm .at, #p-bm-list .at { font-variant-numeric: tabular-nums; }
+.bm .img .at { position: absolute; right: .3rem; bottom: .3rem; background: rgba(0,0,0,.75); padding: 0 .35em;
+  border-radius: 4px; font-size: .8em; }
+.bm .name { font-weight: 600; word-break: break-word; }
+.bm .s { color: var(--dim); font-size: .85em; }
+.bm.gone .name, .bm.gone .s { color: var(--dim); }
+.bm .check { font-size: 1.2em; color: var(--dim); }
+#p-bm-form { display: flex; gap: .3rem; padding: .2rem; }
+#p-bm-form input { flex: 1; min-width: 0; font-size: .9rem; }
+#p-bm-form button { width: auto; background: var(--accent); white-space: nowrap; font-size: .85rem; }
+#p-bm-menu { min-width: 20rem; user-select: text; }
+#p-bm-list .at { color: var(--dim); margin-right: .3rem; }
+#p-bm-menu .all { display: block; padding: .4rem .6rem; color: var(--dim); font-size: .85rem; }
+#p-bm-menu .all:hover { color: var(--fg); }
+
 @media (max-width: 700px) {
   header#top { flex-wrap: wrap; gap: .5rem; padding: .5rem .8rem; }
   nav#libs { order: 3; flex-basis: 100%; }
   #search { width: 9rem; }
   main#view { padding: .6rem .8rem 3rem; }
-  .ep { grid-template-columns: 8rem 1fr auto; gap: .6rem; }
+  .ep, .bm { grid-template-columns: 8rem 1fr auto; gap: .6rem; }
   .series-head .poster { width: 6.5rem; }
   #p-volume { display: none; }
   .next-card { grid-template-columns: 6rem minmax(0, 1fr) auto; }

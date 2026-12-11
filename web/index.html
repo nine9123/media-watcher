@@ -15,6 +15,7 @@
   <form id="search-form" role="search">
     <input id="search" type="search" placeholder="Search" autocomplete="off">
   </form>
+  <a id="bm-link" class="btn ghost" href="#/bookmarks" title="Bookmarks">🔖</a>
   <button id="scan-btn" class="ghost" title="Rescan libraries">⟳</button>
   <a id="scan-status"></a>
   <a id="conv-status" href="#/conversions" title="Conversions" hidden></a>
@@ -104,6 +105,17 @@
       <div class="menu-wrap">
         <button id="p-audio-btn" class="ghost" title="Audio track">🔊</button>
         <div id="p-audio-menu" class="menu" hidden></div>
+      </div>
+      <div class="menu-wrap">
+        <button id="p-bm-btn" class="ghost" title="Bookmark this moment (B)">🔖</button>
+        <div id="p-bm-menu" class="menu" hidden>
+          <form id="p-bm-form">
+            <input id="p-bm-title" maxlength="200" placeholder="Bookmark title" autocomplete="off">
+            <button type="submit" id="p-bm-save">Add at <span id="p-bm-at"></span></button>
+          </form>
+          <div id="p-bm-list"></div>
+          <a href="#/bookmarks" class="all">All bookmarks</a>
+        </div>
       </div>
       <a id="p-download" class="ghost btn" title="Download original file">⤓</a>
       <button id="p-fs" class="ghost" title="Fullscreen (F)">⛶</button>

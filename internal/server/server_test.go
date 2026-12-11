@@ -829,3 +829,58 @@ func TestItemDetailAndGzip(t *testing.T) {
 		t.Error(r.StatusCode, string(raw))
 	}
 }
+
+func TestBookmarks(t *testing.T) {
+	e := newEnv(t)
+	mid := e.movieID()
+	ep := list(e.get("/api/series/" + e.seriesID())["episodes"])[0]["id"].(string)
+
+	var b1, b2 obj
+	json.Unmarshal(e.post("/api/items/"+mid+"/bookmarks", obj{"position": 754.5, "title": "  The\nheist  "}), &b1)
+	same(t, []any{b1["item_id"], b1["position"], b1["title"]}, []any{mid, 754.5, "The heist"})
+	json.Unmarshal(e.post("/api/items/"+ep+"/bookmarks", obj{"position": "90"}), &b2)
+	same(t, b2["title"], "")
+	e.post("/api/items/"+mid+"/bookmarks", obj{"position": 60, "title": "Start"})
+
+	all := list(e.get("/api/bookmarks")["bookmarks"])
+	same(t, pluck(all, "title"), []any{"Start", "", "The heist"}) // newest first
+	same(t, all[2]["item"].(obj)["title"], "Heat")
+	// One item's bookmarks, in play order.
+	same(t, pluck(list(e.get("/api/bookmarks?item=" + mid)["bookmarks"]), "position"), []any{60, 754.5})
+
+	for _, body := range []obj{{}, {"position": -1}, {"position": "nan"}, {"position": 1, "title": 5}} {
+		resp, _ := e.req("POST", "/api/items/"+mid+"/bookmarks", body, nil, true)
+		same(t, resp.StatusCode, 400)
+	}
+	resp, _ := e.req("POST", "/api/items/0123456789abcdef/bookmarks", obj{"position": 1}, nil, true)
+	same(t, resp.StatusCode, 404)
+	resp, _ = e.req("GET", "/api/bookmarks?item=x%22y", nil, nil, true)
+	same(t, resp.StatusCode, 400)
+	resp, _ = e.req("GET", "/api/bookmarks", nil, nil, false)
+	same(t, resp.StatusCode, 401)
+
+	e.post("/api/bookmarks/"+b2["id"].(string)+"/delete", nil)
+	resp, _ = e.req("POST", "/api/bookmarks/"+b2["id"].(string)+"/delete", nil, nil, true)
+	same(t, resp.StatusCode, 404)
+
+	// Kept in CONFIG_DIR: a new store with a fresh cache still has them.
+	db2, err := store.Open(filepath.Join(t.TempDir(), "cache2"), e.cfg.ConfigDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db2.Close()
+	db2.View(func(d *store.Data) {
+		same(t, len(d.Bookmarks), 2)
+		same(t, d.Bookmarks[b1["id"].(string)].Title, "The heist")
+	})
+}
+
+func TestBookmarkOfMissingFileIsStillListed(t *testing.T) {
+	e := newEnv(t)
+	mid := e.movieID()
+	e.post("/api/items/"+mid+"/bookmarks", obj{"position": 10, "title": "x"})
+	e.db.Update(func(d *store.Data) { delete(d.Items, mid) })
+	bs := list(e.get("/api/bookmarks")["bookmarks"])
+	same(t, len(bs), 1)
+	same(t, bs[0]["item"], nil)
+}

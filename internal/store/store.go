@@ -8,6 +8,8 @@
 //     next scan rebuilds it. Written a few seconds after a change.
 //   - CONFIG_DIR/progress.jsonl - watch progress. Small, keep it. Every
 //     change is appended as one line and the file is compacted on start.
+//   - CONFIG_DIR/bookmarks.json - named moments in items. Small, keep it.
+//     Rewritten on every change.
 //
 // The Python version kept the same data in SQLite (library.db, state.db).
 // When the JSON files do not exist yet those are imported once, so
@@ -125,6 +127,8 @@ type Data struct {
 	Series   map[string]*Series
 	Meta     map[string]*Meta
 	Progress map[string]*Progress
+	// Bookmarks are changed with AddBookmark/DeleteBookmark, not Update.
+	Bookmarks map[string]*Bookmark
 }
 
 type Store struct {
@@ -143,6 +147,9 @@ type Store struct {
 	logLines     int
 	stop         chan struct{}
 	done         chan struct{}
+
+	bookmarksPath string
+	bookmarkMu    sync.Mutex // one bookmarks.json writer at a time
 }
 
 // FlushEvery is how long a library change may wait before library.json is written.
@@ -158,16 +165,20 @@ func Open(cacheDir, configDir string) (*Store, error) {
 	}
 	s := &Store{
 		data: Data{Items: map[string]*Item{}, Series: map[string]*Series{},
-			Meta: map[string]*Meta{}, Progress: map[string]*Progress{}},
+			Meta: map[string]*Meta{}, Progress: map[string]*Progress{}, Bookmarks: map[string]*Bookmark{}},
 		libraryPath:  filepath.Join(cacheDir, "library.json"),
 		progressPath: filepath.Join(configDir, "progress.jsonl"),
 		stop:         make(chan struct{}),
 		done:         make(chan struct{}),
 	}
+	s.bookmarksPath = filepath.Join(configDir, bookmarksFile)
 	if err := s.loadLibrary(filepath.Join(cacheDir, "library.db")); err != nil {
 		return nil, err
 	}
 	if err := s.loadProgress(filepath.Join(configDir, "state.db")); err != nil {
+		return nil, err
+	}
+	if err := s.loadBookmarks(); err != nil {
 		return nil, err
 	}
 	go s.flusher()
